@@ -6,7 +6,7 @@
 :-dynamic energia/1.
 :-dynamic pontuacao/1.
 
-:-consult('mapa.pl').
+:-consult('mapa_dificil.pl').
 
 delete([], _, []).
 delete([Elem|Tail], Del, Result) :-
@@ -111,6 +111,35 @@ adjacente(X, Y) :- posicao(PX, Y, _), PX > 1, X is PX - 1.
 adjacente(X, Y) :- posicao(X, PY, _), map_size(_,MAX_Y),PY < MAX_Y, Y is PY + 1.  
 adjacente(X, Y) :- posicao(X, PY, _), PY > 1, Y is PY - 1.  
 
+adjacente_de(X,Y,NX,Y) :- map_size(MAX_X,_), X < MAX_X, NX is X + 1.
+adjacente_de(X,Y,NX,Y) :- X > 1, NX is X - 1.
+adjacente_de(X,Y,X,NY) :- map_size(_,MAX_Y), Y < MAX_Y, NY is Y + 1.
+adjacente_de(X,Y,X,NY) :- Y > 1, NY is Y - 1.
+
+potencial_perto_de(X,Y,NX,NY) :- adjacente_de(X,Y,NX,NY), case_potencialmente_perigosa(NX,NY), \+ ja_visitado(NX,NY).
+posicao_com_potencial(X,Y) :- visitado(X,Y), case_segura(X,Y), potencial_perto_de(X,Y,_,_).
+
+%busca em largura so por casas seguras
+busca_caminho(Origem, Destino, Caminho) :- bfs([[Origem]], [Origem], Destino, Caminho).
+
+bfs([[Destino|Resto]|_], _, Destino, Caminho) :- reverse([Destino|Resto], Caminho).
+
+bfs([[Atual|Resto]|Fila], Visitados, Destino, Caminho) :-
+    findall([Proximo,Atual|Resto], (Atual = (X,Y), adjacente_de(X,Y,NX,NY), Proximo = (NX,NY), case_segura(NX,NY), \+ member(Proximo, Visitados)), Novos),
+    adicionar_visitados(Novos, Visitados, NovosVisitados),
+    append(Fila, Novos, NovaFila),
+    bfs(NovaFila, NovosVisitados, Destino, Caminho).
+
+adicionar_visitados([], Visitados, Visitados).
+adicionar_visitados([[Posicao|_]|Resto], Visitados, Resultado) :- adicionar_visitados(Resto, [Posicao|Visitados], Resultado).
+
+seguir_para_case_segura(Acao) :- posicao(X,Y,Direcao), memory(DX,DY,_), (DX \= X ; DY \= Y),
+    case_segura(DX,DY), \+ ja_visitado(DX,DY),
+    busca_caminho((X,Y),(DX,DY),[_,Proximo|_]), Proximo = (NX,NY),
+    direcao_vers(X,Y,NX,NY,DirecaoAlvo), precisa_virar(Direcao,DirecaoAlvo,Acao).
+
+existe_case_segura_nao_visitada :- posicao(PX,PY,_), memory(X,Y,_), (X \= PX ; Y \= PY), case_segura(X,Y), \+ ja_visitado(X,Y), !.
+
 %cria lista com a adjacencias
 adjacentes(L) :- findall(Z,(adjacente(X,Y),tile(X,Y,Z)),L).
 
@@ -172,6 +201,10 @@ observacao_certeza(Z):- findall((X,Y), (adjacente(X, Y),
 observacao_vazia:- adj_cand_obs(LP), observacao_vazia(LP).
 observacao_vazia([]) :- !.
 observacao_vazia([H|T]) :- H=(X,Y), ((memory(X,Y,[]), \+certeza(X,Y),assert(certeza(X,Y)),!);true), observacao_vazia(T).
+
+case_perigosa(X,Y) :- certeza(X,Y), memory(X,Y,Lista), (member(brisa,Lista); member(palmas,Lista); member(passos,Lista)).
+
+case_potencialmente_perigosa(X,Y) :- memory(X,Y,Lista), (member(brisa,Lista); member(palmas,Lista); member(passos,Lista)), \+ case_perigosa(X,Y).
 
 %Quando posicao é visitada, atualiza memoria de posicao com a informação real do mapa 
 set_real(X,Y):- ((retract(certeza(X,Y)), assert(certeza(X,Y)),!); assert(certeza(X,Y))), set_real2(X,Y),!.
@@ -239,18 +272,62 @@ show_mem(X,Y) :- Y >= 1, map_size(X,_),YY is Y - 1, write(Y), nl, show_mem(1, YY
 show_mem(_,0) :- energia(E), pontuacao(P), write('E: '), write(E), write('   P: '), write(P),!.
 
 
+ja_visitado(X,Y) :- visitado(X,Y).
+
+case_segura(X,Y) :- certeza(X,Y), memory(X,Y,Lista), \+ member(brisa,Lista), \+ member(palmas,Lista), \+ member(passos,Lista).
+
+%vizinho seguro que ainda nao visitei
+vizinho_seguro(X,Y) :- adjacente(X,Y), case_segura(X,Y), \+ ja_visitado(X,Y).
+
+%%direcao de uma posicao em relacao a outra
+direcao_vers(X,Y,NX,NY,norte) :- NX = X, NY > Y.
+direcao_vers(X,Y,NX,NY,sul) :- NX = X, NY < Y.
+direcao_vers(X,Y,NX,NY,leste) :- NX > X, NY = Y.
+direcao_vers(X,Y,NX,NY,oeste) :- NX < X, NY = Y.
+
+%% Determina a acao necessaria para chegar a uma direcao
+precisa_virar(Direcao, DirecaoAlvo, 'andar') :- Direcao = DirecaoAlvo.
+precisa_virar(norte, leste, 'virar_direita').
+precisa_virar(leste, sul, 'virar_direita').
+precisa_virar(sul, oeste, 'virar_direita').
+precisa_virar(oeste, norte, 'virar_direita').
+precisa_virar(norte, oeste, 'virar_esquerda').
+precisa_virar(oeste, sul, 'virar_esquerda').
+precisa_virar(sul, leste, 'virar_esquerda').
+precisa_virar(leste, norte, 'virar_esquerda').
+precisa_virar(norte, sul, 'virar_direita').
+precisa_virar(sul, norte, 'virar_direita').
+precisa_virar(leste, oeste, 'virar_direita').
+precisa_virar(oeste, leste, 'virar_direita').
+
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-%apagar esta linha - apenas para demonstracao aleatoria
-executa_acao(X) :- L=['virar_esquerda','virar_direita','andar','pegar'],random_between(1,4,I), nth1(I, L, X),!.
-
-%apagar linhas abaixo... sao exemplos de resposta
-%executa_acao(andar) :- posicao(PX, _, oeste), PX > 1, X = andar,!.
-%executa_acao(andar) :- posicao(PX, _, leste), PX < 3, X = andar,!.
-%executa_acao(pegar) :- posicao(PX, PY,_), tem_ouro(PX, PY), !.
-%executa_acao(voltar) :- peguei_todos_ouros,!.
+%% Define o risco associado a cada observacao
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+peso_risco(brisa, 1000).
+peso_risco(palmas, 15).
+peso_risco(passos, 50).
 
 
+risco_observacao(Observacao, Risco) :- peso_risco(Observacao, Risco).
+risco_lista([], 0).
+risco_lista([Observacao|Resto], Risco) :- risco_observacao(Observacao, RiscoAtual), risco_lista(Resto, RiscoResto), Risco is RiscoAtual + RiscoResto.
 
+candidato(R, (FX,FY), (NX,NY)) :- posicao_com_potencial(FX,FY), potencial_perto_de(FX,FY,NX,NY), memory(NX,NY,L), risco_lista(L,R).
 
+% Cria a lista de candidatos
+lista_candidatos(Lista) :- findall(R-(FX,FY)-(NX,NY), candidato(R,(FX,FY),(NX,NY)), Lista).
+melhor_alvo(FX,FY,NX,NY) :- lista_candidatos(Lista), Lista \= [], keysort(Lista, ListaOrdenada), ListaOrdenada = [_-(FX,FY)-(NX,NY)|_].
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% decisão
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+executa_acao('pegar') :- posicao(X,Y,_), memory(X,Y,Lista), (member(brilho,Lista); (member(reflexo,Lista), energia(E), E < 100)),!.
+
+executa_acao(Acao) :- posicao(X,Y,Dir), vizinho_seguro(NX,NY), direcao_vers(X,Y,NX,NY,DA), precisa_virar(Dir,DA,Acao),!.
+executa_acao(Acao) :- seguir_para_case_segura(Acao), !.
+executa_acao(Acao) :- \+ existe_case_segura_nao_visitada, posicao(X,Y,Dir),
+    melhor_alvo(FX,FY,NX,NY),
+    ( (FX,FY) == (X,Y) -> Next = (NX,NY) ; busca_caminho((X,Y),(FX,FY),[_,Next|_]) ),
+    Next = (TX,TY), direcao_vers(X,Y,TX,TY,DA), precisa_virar(Dir,DA,Acao),!.
+executa_acao('').
