@@ -45,4 +45,4 @@ A cell is safe when the agent is certain about it and no dangerous percept is at
 | mapa_dificil.pl | -807 | 0 | 1 |
  
  
-Details of every predicate added to `main.pl`: see `TECHNICAL_DOCUMENTATION.md`.
+technical documentation: see `TECHNICAL_DOCUMENTATION.md`.
