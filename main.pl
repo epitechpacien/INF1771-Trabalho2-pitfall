@@ -5,6 +5,7 @@
 :-dynamic certeza/2.
 :-dynamic energia/1.
 :-dynamic pontuacao/1.
+:-dynamic tem_ouro/0.
 
 :-consult('mapa_dificil.pl').
 
@@ -18,7 +19,7 @@ delete([Elem|Tail], Del, Result) :-
 	
 
 
-reset_game :- retractall(memory(_,_,_)), 
+reset_game :- retractall(tem_ouro), retractall(memory(_,_,_)),
 			retractall(visitado(_,_)), 
 			retractall(certeza(_,_)),
 			retractall(energia(_)),
@@ -97,7 +98,7 @@ andar :- posicao(X,Y,P), P = oeste,  X > 1, XX is X - 1,
 		 ((retract(visitado(X,Y)), assert(visitado(X,Y))); assert(visitado(X,Y))),atualiza_pontuacao(-1),!.
 		 
 %pegar	
-pegar :- posicao(X,Y,_), tile(X,Y,'O'), retract(tile(X,Y,'O')), assert(tile(X,Y,'')), atualiza_pontuacao(-5), atualiza_pontuacao(500),set_real(X,Y),!. 
+pegar :- posicao(X,Y,_), tile(X,Y,'O'), retract(tile(X,Y,'O')), assert(tile(X,Y,'')), atualiza_pontuacao(-5), atualiza_pontuacao(500), (tem_ouro -> true ; assertz(tem_ouro)), set_real(X,Y),!.
 pegar :- posicao(X,Y,_), tile(X,Y,'U'), retract(tile(X,Y,'U')), assert(tile(X,Y,'')), atualiza_pontuacao(-5), atualiza_energia(50),set_real(X,Y),!. 
 pegar :- atualiza_pontuacao(-5),!.
 
@@ -313,7 +314,13 @@ risco_observacao(Observacao, Risco) :- peso_risco(Observacao, Risco).
 risco_lista([], 0).
 risco_lista([Observacao|Resto], Risco) :- risco_observacao(Observacao, RiscoAtual), risco_lista(Resto, RiscoResto), Risco is RiscoAtual + RiscoResto.
 
-candidato(R, (FX,FY), (NX,NY)) :- posicao_com_potencial(FX,FY), potencial_perto_de(FX,FY,NX,NY), memory(NX,NY,L), risco_lista(L,R).
+% Com ouro para preservar, desempata possíveis poços pelo número de vizinhos
+% visitados. Mais vizinhos compatíveis com brisa sugerem maior risco.
+desempate(L, X, Y, N) :- tem_ouro, memberchk(brisa,L), !,
+    aggregate_all(count, (adjacente_de(X,Y,A,B), visitado(A,B)), N).
+desempate(_, _, _, 0).
+
+candidato(chave(R,N), (FX,FY), (NX,NY)) :- posicao_com_potencial(FX,FY), potencial_perto_de(FX,FY,NX,NY), memory(NX,NY,L), risco_lista(L,R), desempate(L,NX,NY,N).
 
 % Cria a lista de candidatos
 lista_candidatos(Lista) :- findall(R-(FX,FY)-(NX,NY), candidato(R,(FX,FY),(NX,NY)), Lista).

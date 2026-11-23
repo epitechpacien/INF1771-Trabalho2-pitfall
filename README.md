@@ -37,12 +37,14 @@ A cell is safe when the agent is certain about it and no dangerous percept is at
 
 ## Tests
  
-| Map | Final score | Energy | Gold |
-|---|---|---|---|
-| mapa.pl | 980 | 100 | 3 |
-| mapa_facil.pl | 1098 | 100 | 3 |
-| mapa_medio.pl | 980 | 100 | 3 |
-| mapa_dificil.pl | -807 | 0 | 1 |
- 
- 
+After collecting gold, the agent breaks ties between equally risky possible pits by preferring the cell with fewer visited neighbors. This uses only its memory.
+
+| Layout | Final score | Gold | Survived | Actions |
+|---|---:|---:|---:|---:|
+| Easy | 1095 | 3 | 10/10 | 393 |
+| Medium | 1004 | 3 | 10/10 | 484 |
+| Hard | 1019 | 3 | 10/10 | 469 |
+
+Each of the seven supplied map files was tested with seeds 0 through 9.
+
 technical documentation: see `TECHNICAL_DOCUMENTATION.md`.
