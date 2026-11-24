@@ -39,12 +39,12 @@ A cell is safe when the agent is certain about it and no dangerous percept is at
  
 After collecting gold, the agent breaks ties between equally risky possible pits by preferring the cell with fewer visited neighbors. This uses only its memory.
 
+Each run is repeated with the real-map view enabled and toggled during play. The test compares the action sequence, position, energy, and score at every turn.
+
 | Layout | Final score | Gold | Survived | Actions |
 |---|---:|---:|---:|---:|
-| Easy | 1095 | 3 | 10/10 | 393 |
-| Medium | 1004 | 3 | 10/10 | 484 |
-| Hard | 1019 | 3 | 10/10 | 469 |
-
-Each of the seven supplied map files was tested with seeds 0 through 9.
+| Easy | 1184 | 3 | 10/10 | 304 |
+| Medium | 1022 | 3 | 10/10 | 466 |
+| Hard | 1033 | 3 | 10/10 | 455 |
 
 technical documentation: see `TECHNICAL_DOCUMENTATION.md`.

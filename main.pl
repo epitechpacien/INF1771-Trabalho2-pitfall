@@ -6,8 +6,9 @@
 :-dynamic energia/1.
 :-dynamic pontuacao/1.
 :-dynamic tem_ouro/0.
+:-dynamic ouros_coletados/1.
 
-:-consult('mapa_dificil.pl').
+:-consult('mapa-dificil.pl').
 
 delete([], _, []).
 delete([Elem|Tail], Del, Result) :-
@@ -20,6 +21,8 @@ delete([Elem|Tail], Del, Result) :-
 
 
 reset_game :- retractall(tem_ouro), retractall(memory(_,_,_)),
+			retractall(ouros_coletados(_)),
+			assertz(ouros_coletados(0)),
 			retractall(visitado(_,_)), 
 			retractall(certeza(_,_)),
 			retractall(energia(_)),
@@ -42,13 +45,14 @@ atualiza_pontuacao(X):- pontuacao(P), retract(pontuacao(P)), NP is P + X, assert
 %atualiza energia
 atualiza_energia(N):- energia(E), retract(energia(E)), NE is E + N, 
 					(
-					 (NE =<0, assert(energia(0)),posicao(X,Y,_),retract(posicao(_,_,_)), assert(posicao(X,Y,morto)),!);
+					 (NE =<0, assert(energia(0)),posicao(X,Y,_),retract(posicao(_,_,_)), assert(posicao(X,Y,morto)),
+					  (E > 0 -> atualiza_pontuacao(-1000) ; true),!);
 					 (NE >100, assert(energia(100)),!);
 					  (NE >0,assert(energia(NE)),!)
 					 ).
 
 %verifica situacao da nova posicao e atualiza energia e pontos
-verifica_player :- posicao(X,Y,_), tile(X,Y,'P'), atualiza_energia(-100), atualiza_pontuacao(-1000),!.
+verifica_player :- posicao(X,Y,_), tile(X,Y,'P'), atualiza_energia(-100),!.
 verifica_player :- posicao(X,Y,_), tile(X,Y,'D'), random_between(-80,-50,D), atualiza_energia(D),!.
 verifica_player :- posicao(X,Y,_), tile(X,Y,'d'), random_between(-50,-25,D), atualiza_energia(D),!.
 verifica_player :- posicao(X,Y,Z), tile(X,Y,'T'), 
@@ -98,9 +102,15 @@ andar :- posicao(X,Y,P), P = oeste,  X > 1, XX is X - 1,
 		 ((retract(visitado(X,Y)), assert(visitado(X,Y))); assert(visitado(X,Y))),atualiza_pontuacao(-1),!.
 		 
 %pegar	
-pegar :- posicao(X,Y,_), tile(X,Y,'O'), retract(tile(X,Y,'O')), assert(tile(X,Y,'')), atualiza_pontuacao(-5), atualiza_pontuacao(500), (tem_ouro -> true ; assertz(tem_ouro)), set_real(X,Y),!.
+pegar :- posicao(X,Y,_), tile(X,Y,'O'), retract(tile(X,Y,'O')), assert(tile(X,Y,'')), atualiza_pontuacao(-5), atualiza_pontuacao(500), registra_ouro, set_real(X,Y),!.
 pegar :- posicao(X,Y,_), tile(X,Y,'U'), retract(tile(X,Y,'U')), assert(tile(X,Y,'')), atualiza_pontuacao(-5), atualiza_energia(50),set_real(X,Y),!. 
 pegar :- atualiza_pontuacao(-5),!.
+
+registra_ouro :-
+    retract(ouros_coletados(N)),
+    Total is N + 1,
+    assertz(ouros_coletados(Total)),
+    (tem_ouro -> true ; assertz(tem_ouro)).
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %% Funcoes Auxiliares de navegação e observação
@@ -329,6 +339,7 @@ melhor_alvo(FX,FY,NX,NY) :- lista_candidatos(Lista), Lista \= [], keysort(Lista,
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %% decisão
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+executa_acao(volta) :- ouros_coletados(N), N >= 3, !.
 executa_acao('pegar') :- posicao(X,Y,_), memory(X,Y,Lista), (member(brilho,Lista); (member(reflexo,Lista), energia(E), E < 100)),!.
 
 executa_acao(Acao) :- posicao(X,Y,Dir), vizinho_seguro(NX,NY), direcao_vers(X,Y,NX,NY,DA), precisa_virar(Dir,DA,Acao),!.

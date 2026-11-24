@@ -1,6 +1,7 @@
 ################################################
 import pygame
 import sys, time, random
+from heapq import heappop, heappush
 from pyswip import Prolog, Functor, Variable, Query
 
 import pathlib
@@ -43,6 +44,85 @@ prolog = Prolog()
 prolog.consult(pl_file)
 
 last_action = ""
+start_position = (1, 1)
+return_actions = None
+return_finished = False
+directions = ('norte', 'leste', 'sul', 'oeste')
+steps = ((0, 1), (1, 0), (0, -1), (-1, 0))
+
+
+def return_path(origin, traversable):
+    """Find a minimum-action route and store its actions in reverse order."""
+    queue = [(0, 0, origin)]
+    costs = {origin: 0}
+    previous = {}
+
+    while queue:
+        _, cost, state = heappop(queue)
+        if cost != costs[state]:
+            continue
+        x, y, direction = state
+        if (x, y) == start_position:
+            actions = []
+            while state != origin:
+                state, action = previous[state]
+                actions.append(action)
+            return actions
+
+        heading = directions.index(direction)
+        dx, dy = steps[heading]
+        successors = [
+            ((x, y, directions[(heading - 1) % 4]), "virar_esquerda"),
+            ((x, y, directions[(heading + 1) % 4]), "virar_direita"),
+        ]
+        if (x + dx, y + dy) in traversable:
+            successors.append(((x + dx, y + dy, direction), "andar"))
+
+        for next_state, action in successors:
+            next_cost = cost + 1
+            if next_cost >= costs.get(next_state, float("inf")):
+                continue
+            costs[next_state] = next_cost
+            previous[next_state] = (state, action)
+            nx, ny, _ = next_state
+            distance = abs(nx - start_position[0]) + abs(ny - start_position[1])
+            heappush(queue, (next_cost + distance, next_cost, next_state))
+
+    return None
+
+
+def start_return():
+    global return_actions, return_finished, last_action
+
+    known = set(visitados) | set(certezas)
+    safe = {
+        (cell["X"], cell["Y"])
+        for cell in prolog.query("memory(X,Y,_), case_segura(X,Y)")
+    } & known
+    safe.add(start_position)
+    return_actions = return_path(player_pos, safe)
+    if return_actions is None:
+        # A visited enemy cell may connect parts of the known safe area.
+        enemies = {
+            (cell["X"], cell["Y"])
+            for cell in prolog.query("memory(X,Y,[passos]), certeza(X,Y)")
+        } & set(visitados)
+        return_actions = return_path(player_pos, safe | enemies)
+    if return_actions is None:
+        return_finished = True
+        last_action = "Sem rota de volta"
+
+
+def advance_return():
+    global return_finished, last_action
+
+    if return_actions:
+        action = return_actions.pop()
+        exec_prolog(action)
+        update_prolog(check_tile=(action == "andar"))
+    if player_pos[:2] == start_position and player_pos[2] != 'morto':
+        return_finished = True
+        last_action = "Vitoria!"
 
 def decisao():
 
@@ -61,10 +141,11 @@ def exec_prolog(a):
         list(prolog.query(a))
     last_action = a
 
-def update_prolog():
+def update_prolog(check_tile=True):
     global player_pos, mapa, energia, pontuacao,visitados, show_map
 
-    list(prolog.query("atualiza_obs, verifica_player"))
+    if check_tile:
+        list(prolog.query("atualiza_obs, verifica_player"))
 
     x = Variable()
     y = Variable()
@@ -254,15 +335,27 @@ def load():
 
 def update(dt, screen):
     
-    global elapsed_time
+    global elapsed_time, return_finished, last_action
     
     elapsed_time += dt
     
     if (elapsed_time / 1000) > auto_play_tempo:
         
-        if auto_play and player_pos[2] != 'morto':
-            exec_prolog(decisao())
-            update_prolog()
+        if not return_finished and player_pos[2] != 'morto':
+            if return_actions is not None:
+                advance_return()
+            elif auto_play:
+                action = decisao()
+                if action == "volta":
+                    start_return()
+                    if not return_finished:
+                        advance_return()
+                elif action:
+                    exec_prolog(action)
+                    update_prolog()
+                else:
+                    return_finished = True
+                    last_action = "Sem mais ações"
        
         elapsed_time = 0
         
@@ -274,7 +367,7 @@ def key_pressed(event):
     #leitura do teclado
     if event.type == pygame.KEYDOWN:
         
-        if not auto_play and player_pos[2] != 'morto':
+        if not auto_play and return_actions is None and not return_finished and player_pos[2] != 'morto':
             if event.key == pygame.K_LEFT: #tecla esquerda
                 exec_prolog("virar_esquerda")
                 update_prolog()
@@ -290,10 +383,12 @@ def key_pressed(event):
             if event.key == pygame.K_SPACE:
                 exec_prolog("pegar")
                 update_prolog()
+                if player_pos[2] != 'morto' and list(prolog.query("executa_acao(volta)")):
+                    start_return()
     
         if event.key == pygame.K_m:
             show_map = not show_map
-            update_prolog()
+            update_prolog(check_tile=False)
 
 
 def draw_screen(screen):
@@ -360,7 +455,9 @@ def draw_screen(screen):
             x  += 1
         y +=  1
 
-    t = sys_font.render("Pontuação: " + str(pontuacao), False, (255,255,255))
+    ended = return_finished or player_pos[2] == 'morto'
+    score_label = "Pontuação final" if ended else "Pontuação"
+    t = sys_font.render(f"{score_label}: {pontuacao}", False, (255,255,255))
     screen.blit(t, t.get_rect(top = height + 5, left=40))
 
     t = sys_font.render(last_action, False, (255,255,255))
