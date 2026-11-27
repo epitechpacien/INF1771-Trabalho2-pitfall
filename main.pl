@@ -169,7 +169,12 @@ observacao_adj(passos,L) :- member('d',L).
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 %consulta e processa observações
-atualiza_obs:-adj_cand_obs(LP), observacoes(LO), iter_pos_list(LP,LO), observacao_certeza, observacao_vazia.
+atualiza_obs :-
+    adj_cand_obs(LP),
+    observacoes(LO),
+    iter_pos_list(LP, LO),
+    forall(member(Observacao, LO), observacao_certeza(Observacao)),
+    observacao_vazia.
 
 %adjacencias candidatas p/ a observacao (aquelas não visitadas)
 adj_cand_obs(L) :- findall((X,Y), (adjacente(X, Y), \+visitado(X,Y)), L).
@@ -194,19 +199,21 @@ corrige_observacoes_antigas(X, Y, LO):-
 adiciona_observacoes(X, Y, _) :- certeza(X,Y),!.
 adiciona_observacoes(X, Y, LO) :- \+certeza(X,Y), \+ memory(X,Y,_), assert(memory(X, Y, LO)).
 
-%Quando há apenas uma observação e uma unica posição incerta, deduz que a observação está na casa incerta
-%e marca como certeza
-%observacao_certeza:- findall((X,Y), (adjacente(X, Y), 
-%						((\+visitado(X,Y), \+certeza(X,Y));(certeza(X,Y),memory(X,Y,ZZ),ZZ\=[])),
-%						memory(X,Y,Z), Z\=[]), L), ((length(L,1),L=[(XX,YY)], assert(certeza(XX,YY)),!);true).
-						
-observacao_certeza:- observacao_certeza('brisa'),
-						observacao_certeza('palmas'),
-						observacao_certeza('passos').
-						
-observacao_certeza(Z):- findall((X,Y), (adjacente(X, Y), 
-						((\+visitado(X,Y), \+certeza(X,Y));(certeza(X,Y),memory(X,Y,[Z]))),
-						memory(X,Y,[Z])), L), ((length(L,1),L=[(XX,YY)], assert(certeza(XX,YY)),!);true).						
+% Uma observação só confirma o perigo se houver uma única fonte possível.
+observacao_certeza(Observacao) :-
+    findall((X,Y), (
+        adjacente(X,Y),
+        memory(X,Y,Lista),
+        ( certeza(X,Y) -> Lista = [Observacao]
+        ; \+ visitado(X,Y), memberchk(Observacao, Lista)
+        )
+    ), Candidatos),
+    ( Candidatos = [(X,Y)], \+ certeza(X,Y) ->
+        retractall(memory(X,Y,_)),
+        assertz(memory(X,Y,[Observacao])),
+        assertz(certeza(X,Y))
+    ; true
+    ).
 
 %Quando posição não tem observações
 observacao_vazia:- adj_cand_obs(LP), observacao_vazia(LP).
